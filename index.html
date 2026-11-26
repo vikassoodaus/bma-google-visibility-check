@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Google Visibility Check | Business Marketing Agency</title>
+  <link rel="icon" type="image/png" href="/bma-logo.png">
+  <link rel="apple-touch-icon" href="/bma-logo.png">
   <meta name="description" content="See how your business is showing up across Google Search, Maps and local results with BMA's free Google Visibility Check.">
   <style>
     :root{
@@ -584,7 +586,7 @@
 <body>
   <header class="shell topbar">
     <a class="brand" href="https://businessmarketingagency.com.au/">
-      <img src="https://assets.cdn.filesafe.space/gtMn9I35Y8aMMcIRrPV6/media/6abbc84010a2b7bc2b1d36b8.png" alt="Business Marketing Agency">
+      <img src="/bma-logo.png" alt="Business Marketing Agency">
       <div>
         <strong>Business Marketing Agency</strong>
         <span>Your marketing team, without the overhead.</span>
@@ -759,6 +761,21 @@ let progressTimer=null;
 let progressValue=0;
 let lastMascotHop=0;
 let latestScan=null;
+const trackedReports=new WeakSet();
+
+function postTrackingEvent(eventName){
+  if(!embedMode || window.parent===window)return;
+  const allowedEvents=['visibility_check_complete','visibility_check_report_request'];
+  if(!allowedEvents.includes(eventName))return;
+  try{
+    window.parent.postMessage({
+      type:'bma-google-visibility-check-tracking',
+      event:eventName
+    },'https://businessmarketingagency.com.au');
+  }catch(error){
+    // Analytics must not interrupt the application.
+  }
+}
 
 document.getElementById('year').textContent=new Date().getFullYear();
 
@@ -1016,6 +1033,7 @@ scanForm.addEventListener('submit',async(e)=>{
 
     finishProgress();
     renderScan(data);
+    postTrackingEvent('visibility_check_complete');
   }catch(error){
     failProgress(error?.message||'Visibility check failed.');
   }finally{
@@ -1044,6 +1062,7 @@ reportForm.addEventListener('submit',async(e)=>{
     return;
   }
 
+  const reportScan=latestScan;
   reportButton.disabled=true;
   reportButton.textContent='Preparing your report…';
   reportStatus.textContent='Building your PDF. This normally takes a few seconds.';
@@ -1052,7 +1071,7 @@ reportForm.addEventListener('submit',async(e)=>{
     const response=await fetch('/api/report',{
       method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({lead,scan:latestScan})
+      body:JSON.stringify({lead,scan:reportScan})
     });
 
     if(!response.ok){
@@ -1064,7 +1083,7 @@ reportForm.addEventListener('submit',async(e)=>{
     const objectUrl=URL.createObjectURL(blob);
     const a=document.createElement('a');
     a.href=objectUrl;
-    a.download=`BMA-Google-Visibility-Report-${latestScan.business.domain.replace(/[^a-z0-9.-]/gi,'-')}.pdf`;
+    a.download=`BMA-Google-Visibility-Report-${reportScan.business.domain.replace(/[^a-z0-9.-]/gi,'-')}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1072,6 +1091,10 @@ reportForm.addEventListener('submit',async(e)=>{
 
     reportStatus.textContent='Your report is ready. Check your downloads.';
     reportButton.textContent='Download Again →';
+    if(!trackedReports.has(reportScan)){
+      trackedReports.add(reportScan);
+      postTrackingEvent('visibility_check_report_request');
+    }
     postEmbedHeight();
   }catch(error){
     reportStatus.textContent=error?.message||'We could not generate your report.';
